@@ -1,0 +1,185 @@
+// =========================================================================
+// RHP Benchmark App (5 Focused Routes)
+// Mirrors benchmarks/php/public/index.php for apples-to-apples comparison
+// =========================================================================
+
+// Persistent in-memory cache (retained across requests in RHP worker)
+$BENCH_CACHE = Arr::dict([
+    "app:config" => Arr::dict(["version" => "1.0", "region" => "local"]),
+    "io:counter" => 0
+]);
+
+function getDbDsn(): string {
+    $envDsn = Sys::env("DATABASE_URL", "");
+    if ($envDsn != "") {
+        return string($envDsn);
+    }
+    $host = string(Sys::env("BENCH_DB_HOST", "127.0.0.1"));
+    $port = string(Sys::env("BENCH_DB_PORT", "5432"));
+    $name = string(Sys::env("BENCH_DB_NAME", "rhp_benchmark"));
+    $user = string(Sys::env("BENCH_DB_USER", "rhp_bench"));
+    $pass = string(Sys::env("BENCH_DB_PASS", "rhp_bench"));
+    return "postgres://" + $user + ":" + $pass + "@" + $host + ":" + $port + "/" + $name;
+}
+
+function clampQueries($raw: int): int {
+    if ($raw < 1) {
+        return 1;
+    }
+    if ($raw > 100) {
+        return 100;
+    }
+    return $raw;
+}
+
+function handleJson(): Response {
+    return Response::json(Arr::dict([
+        "status" => "ok",
+        "message" => "Hello, World!"
+    ]), 200);
+}
+
+function handleCompute(): Response {
+    $n = 1000;
+    $filtered = [];
+    $i = 1;
+    while ($i <= $n) {
+        $score = (($i * 37) % 997) + 1;
+        if ($score % 2 == 0) {
+            $filtered[] = $score * 3;
+        }
+        $i = $i + 1;
+    }
+
+    $sorted = Arr::sort($filtered);
+    $count = count($sorted);
+    $checksum = 0;
+    foreach ($sorted as $v) {
+        $checksum = $checksum + int($v);
+    }
+
+    $top5 = [];
+    $start = $count > 5 ? $count - 5 : 0;
+    $idx = $start;
+    while ($idx < $count) {
+        $top5[] = $sorted[$idx];
+        $idx = $idx + 1;
+    }
+
+    return Response::json(Arr::dict([
+        "status" => "ok",
+        "processed" => $n,
+        "matched" => $count,
+        "checksum" => $checksum,
+        "top" => $top5
+    ]), 200);
+}
+
+function queryWorldRows($queries: int): array {
+    $rows = [];
+    $i = 0;
+    while ($i < $queries) {
+        $id = (($i * 73) % 10000) + 1;
+        $res = DB::select("SELECT id, randomnumber FROM world WHERE id = ?", [$id]);
+        if (count($res) > 0) {
+            $rows[] = $res[0];
+        } else {
+            $rows[] = Arr::dict(["id" => $id, "randomnumber" => 0]);
+        }
+        $i = $i + 1;
+    }
+    return $rows;
+}
+
+function handleDb($queries: int): Response {
+    $n = clampQueries($queries);
+    $rows = queryWorldRows($n);
+    return Response::json(Arr::dict([
+        "status" => "ok",
+        "queries" => $n,
+        "rows" => $rows
+    ]), 200);
+}
+
+function handleIo($cache: dict): Response {
+    $prev = $cache->has("io:counter") ? int($cache["io:counter"]) : 0;
+    $next = $prev + 1;
+    $cache["io:counter"] = $next;
+
+    Session::set("bench_last_io", string($next));
+    $sessionVal = string(Session::get("bench_last_io", "0"));
+
+    $samplePath = File::exists("data/sample.txt")
+        ? "data/sample.txt"
+        : "benchmarks/rhp/data/sample.txt";
+    $fileContent = File::exists($samplePath) ? File::read($samplePath) : "";
+
+    return Response::json(Arr::dict([
+        "status" => "ok",
+        "cache_hits" => $next,
+        "session_val" => $sessionVal,
+        "file_bytes" => Str::byteLen($fileContent)
+    ]), 200);
+}
+
+function handleApp($cache: dict): Response {
+    if (!Session::has("bench_user")) {
+        Session::set("bench_user", "bench_guest");
+    }
+    $user = string(Session::get("bench_user", "bench_guest"));
+
+    $cfg = $cache->has("app:config")
+        ? $cache["app:config"]
+        : Arr::dict(["version" => "1.0", "region" => "local"]);
+
+    $rows = queryWorldRows(2);
+
+    return Response::json(Arr::dict([
+        "status" => "ok",
+        "user" => $user,
+        "config" => $cfg,
+        "queries" => 2,
+        "rows" => $rows
+    ]), 200);
+}
+
+// =========================================================================
+// HTTP Request Dispatch
+// =========================================================================
+
+$rawUri = string(Request::server("REQUEST_URI", "/"));
+$parts = Str::split("?", $rawUri);
+$path = count($parts) > 0 ? string($parts[0]) : "/";
+
+if ($path == "/json") {
+    print(handleJson());
+    return;
+}
+
+if ($path == "/compute") {
+    print(handleCompute());
+    return;
+}
+
+if ($path == "/db") {
+    $qRaw = Request::query("queries", "1");
+    $queries = Int::parse(string($qRaw), 10);
+    print(handleDb($queries));
+    return;
+}
+
+if ($path == "/io") {
+    print(handleIo($BENCH_CACHE));
+    return;
+}
+
+if ($path == "/app") {
+    print(handleApp($BENCH_CACHE));
+    return;
+}
+
+print(Response::json(Arr::dict([
+    "status" => "error",
+    "message" => "Not Found",
+    "path" => $path
+]), 404));
