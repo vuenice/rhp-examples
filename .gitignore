@@ -1,0 +1,4 @@
+node_modules/
+benchmarks/go/bin/
+benchmarks/results/
+config.bat

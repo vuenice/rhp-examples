@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PORT="${BENCH_RHP_PORT:-8080}"
 HOST="${BENCH_RHP_HOST:-127.0.0.1}"
+MODE="${BENCH_RHP_MODE:-start}"
 
 export BENCH_DB_HOST="${BENCH_DB_HOST:-127.0.0.1}"
 export BENCH_DB_PORT="${BENCH_DB_PORT:-5432}"
@@ -12,4 +13,20 @@ export BENCH_DB_USER="${BENCH_DB_USER:-rhp_bench}"
 export BENCH_DB_PASS="${BENCH_DB_PASS:-rhp_bench}"
 
 cd "${SCRIPT_DIR}"
-exec rhp build --server --file "${SCRIPT_DIR}/app.rhp" --host "${HOST}" --port "${PORT}"
+
+case "${MODE}" in
+  start)
+    rhp delete rhp-bench >/dev/null 2>&1 || true
+    exec rhp start rhp-bench --file "${SCRIPT_DIR}/app.rhp" --host "${HOST}" --port "${PORT}"
+    ;;
+  fpm)
+    exec "${SCRIPT_DIR}/run-fpm.sh"
+    ;;
+  build)
+    exec rhp build --server --file "${SCRIPT_DIR}/app.rhp" --host "${HOST}" --port "${PORT}"
+    ;;
+  *)
+    echo "Unknown BENCH_RHP_MODE='${MODE}' (expected: start | fpm | build)" >&2
+    exit 1
+    ;;
+esac
