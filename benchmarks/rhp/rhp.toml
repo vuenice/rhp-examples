@@ -1,0 +1,6 @@
+[package]
+name = "rhp-bench"
+version = "0.1.0"
+
+[telemetry]
+mode = "metrics"
