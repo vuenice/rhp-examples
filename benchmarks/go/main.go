@@ -5,6 +5,7 @@
 package main
 
 import (
+	"container/list"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -84,11 +85,29 @@ var (
 	appCfg   = appConfig{Version: "1.0", Region: "local"}
 	hasAppCfg = true
 
-	sessMu   sync.RWMutex
-	sessions = make(map[string]map[string]string)
+	sessMu       sync.Mutex
+	sessions     = make(map[string]*list.Element)
+	sessionOrder = list.New()
+	maxSessions  = envInt("BENCH_MAX_SESSIONS", 10000, 100)
+	sessionTTL   = time.Duration(envInt("BENCH_SESSION_TTL_MS", 300000, 1000)) * time.Millisecond
 
 	samplePath string
 )
+
+type sessionEntry struct {
+	sid       string
+	data      map[string]string
+	expiresAt time.Time
+}
+
+func envInt(key string, fallback, minVal int) int {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= minVal {
+			return n
+		}
+	}
+	return fallback
+}
 
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
@@ -106,7 +125,8 @@ func getDBPool(ctx context.Context) (*pgxpool.Pool, error) {
 			name := envOr("BENCH_DB_NAME", "rhp_benchmark")
 			user := envOr("BENCH_DB_USER", "rhp_bench")
 			pass := envOr("BENCH_DB_PASS", "rhp_bench")
-			dsn = fmt.Sprintf("postgres://%s:%s@%s:%s/%s?pool_max_conns=32", user, pass, host, port, name)
+			poolMax := envOr("BENCH_DB_POOL_MAX", "32")
+			dsn = fmt.Sprintf("postgres://%s:%s@%s:%s/%s?pool_max_conns=%s", user, pass, host, port, name, poolMax)
 		}
 		cfg, err := pgxpool.ParseConfig(dsn)
 		if err != nil {
@@ -127,20 +147,41 @@ func newSessionID() string {
 }
 
 func getOrCreateSession(r *http.Request) (string, map[string]string, bool) {
+	now := time.Now()
+	sessMu.Lock()
+	defer sessMu.Unlock()
+
 	if c, err := r.Cookie("BENCH_SID"); err == nil && c.Value != "" {
-		sessMu.RLock()
-		data, ok := sessions[c.Value]
-		sessMu.RUnlock()
-		if ok {
-			return c.Value, data, false
+		if elem, ok := sessions[c.Value]; ok {
+			entry := elem.Value.(*sessionEntry)
+			if entry.expiresAt.After(now) {
+				sessionOrder.MoveToFront(elem)
+				entry.expiresAt = now.Add(sessionTTL)
+				return c.Value, entry.data, false
+			}
+			sessionOrder.Remove(elem)
+			delete(sessions, c.Value)
 		}
+	}
+
+	for len(sessions) >= maxSessions {
+		back := sessionOrder.Back()
+		if back == nil {
+			break
+		}
+		evicted := back.Value.(*sessionEntry)
+		sessionOrder.Remove(back)
+		delete(sessions, evicted.sid)
 	}
 
 	sid := newSessionID()
 	data := make(map[string]string)
-	sessMu.Lock()
-	sessions[sid] = data
-	sessMu.Unlock()
+	elem := sessionOrder.PushFront(&sessionEntry{
+		sid:       sid,
+		data:      data,
+		expiresAt: now.Add(sessionTTL),
+	})
+	sessions[sid] = elem
 	return sid, data, true
 }
 
@@ -339,6 +380,46 @@ func resolveSamplePath() string {
 	return filepath.Join("data", "sample.txt")
 }
 
+type isolationResponse struct {
+	Status   string   `json:"status"`
+	TenantID string   `json:"tenant_id"`
+	Nonce    string   `json:"nonce"`
+	Keys     []string `json:"keys"`
+}
+
+func handleIsolation(w http.ResponseWriter, r *http.Request) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			writeJSON(w, http.StatusInternalServerError, errorResponse{
+				Status:  "error",
+				Message: fmt.Sprint(rec),
+			})
+		}
+	}()
+
+	tenantID := r.Header.Get("X-Tenant-Id")
+	if tenantID == "" {
+		tenantID = "anon"
+	}
+	nonce := r.Header.Get("X-Request-Nonce")
+	ctx := map[string]string{
+		"tenant_id": tenantID,
+		"nonce":     nonce,
+		"tag":       tenantID + ":" + nonce,
+	}
+
+	if r.URL.Query().Get("fail") == "1" {
+		panic("Simulated isolation failure")
+	}
+
+	writeJSON(w, http.StatusOK, isolationResponse{
+		Status:   "ok",
+		TenantID: ctx["tenant_id"],
+		Nonce:    ctx["nonce"],
+		Keys:     []string{"tenant_id", "nonce", "tag"},
+	})
+}
+
 func main() {
 	samplePath = resolveSamplePath()
 	host := envOr("BENCH_GO_HOST", "127.0.0.1")
@@ -351,6 +432,7 @@ func main() {
 	mux.HandleFunc("/db", handleDB)
 	mux.HandleFunc("/io", handleIO)
 	mux.HandleFunc("/app", handleApp)
+	mux.HandleFunc("/isolation", handleIsolation)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, errorResponse{
 			Status:  "error",

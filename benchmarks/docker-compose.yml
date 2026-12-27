@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: rhp-bench-postgres
+    environment:
+      POSTGRES_USER: ${BENCH_DB_USER:-rhp_bench}
+      POSTGRES_PASSWORD: ${BENCH_DB_PASS:-rhp_bench}
+      POSTGRES_DB: ${BENCH_DB_NAME:-rhp_benchmark}
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=256MB
+    ports:
+      - "127.0.0.1:${BENCH_DB_PORT:-5432}:5432"
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${BENCH_DB_USER:-rhp_bench} -d ${BENCH_DB_NAME:-rhp_benchmark}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

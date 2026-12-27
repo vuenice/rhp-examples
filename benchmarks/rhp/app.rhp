@@ -143,6 +143,32 @@ function handleApp($cache: dict): Response {
     ]), 200);
 }
 
+function handleIsolation(): Response {
+    $tenantId = string(Request::header("X-Tenant-Id", "anon"));
+    $nonce = string(Request::header("X-Request-Nonce", ""));
+    $fail = string(Request::query("fail", "0"));
+
+    $ctx = Arr::dict([
+        "tenant_id" => $tenantId,
+        "nonce" => $nonce,
+        "tag" => $tenantId + ":" + $nonce
+    ]);
+
+    if ($fail == "1") {
+        return Response::json(Arr::dict([
+            "status" => "error",
+            "message" => "Simulated isolation failure"
+        ]), 500);
+    }
+
+    return Response::json(Arr::dict([
+        "status" => "ok",
+        "tenant_id" => string($ctx["tenant_id"]),
+        "nonce" => string($ctx["nonce"]),
+        "keys" => ["tenant_id", "nonce", "tag"]
+    ]), 200);
+}
+
 // =========================================================================
 // HTTP Request Dispatch
 // =========================================================================
@@ -175,6 +201,11 @@ if ($path == "/io") {
 
 if ($path == "/app") {
     print(handleApp($BENCH_CACHE));
+    return;
+}
+
+if ($path == "/isolation") {
+    print(handleIsolation());
     return;
 }
 

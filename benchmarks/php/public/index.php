@@ -187,6 +187,37 @@ function handleApp(): void
     ]);
 }
 
+function handleIsolation(): void
+{
+    $tenantId = (string) ($_SERVER['HTTP_X_TENANT_ID'] ?? 'anon');
+    $nonce = (string) ($_SERVER['HTTP_X_REQUEST_NONCE'] ?? '');
+    $fail = (string) ($_GET['fail'] ?? '0');
+
+    $ctx = [
+        'tenant_id' => $tenantId,
+        'nonce' => $nonce,
+        'tag' => $tenantId . ':' . $nonce,
+    ];
+    $GLOBALS['bench_isolation_probe'] = $ctx['tag'];
+
+    try {
+        if ($fail === '1') {
+            throw new RuntimeException('Simulated isolation failure');
+        }
+        sendJson([
+            'status' => 'ok',
+            'tenant_id' => $ctx['tenant_id'],
+            'nonce' => $ctx['nonce'],
+            'keys' => array_keys($ctx),
+        ]);
+    } catch (Throwable $e) {
+        sendJson([
+            'status' => 'error',
+            'message' => $e->getMessage(),
+        ], 500);
+    }
+}
+
 // =========================================================================
 // HTTP Request Dispatch
 // =========================================================================
@@ -200,6 +231,7 @@ match ($path) {
     '/db' => handleDb((int) ($_GET['queries'] ?? 1)),
     '/io' => handleIo(),
     '/app' => handleApp(),
+    '/isolation' => handleIsolation(),
     default => sendJson([
         'status' => 'error',
         'message' => 'Not Found',

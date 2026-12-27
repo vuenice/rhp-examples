@@ -4,6 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export BENCH_NODE_PORT="${BENCH_NODE_PORT:-8082}"
 export BENCH_NODE_HOST="${BENCH_NODE_HOST:-127.0.0.1}"
+export BENCH_WORKERS="${BENCH_WORKERS:-8}"
+SERVER_CORES="${BENCH_SERVER_CORES:-0-7}"
 
 export BENCH_DB_HOST="${BENCH_DB_HOST:-127.0.0.1}"
 export BENCH_DB_PORT="${BENCH_DB_PORT:-5432}"
@@ -23,4 +25,4 @@ if [[ ! -d "${SCRIPT_DIR}/node_modules" ]]; then
   npm install --no-audit --no-fund
 fi
 
-exec node "${SCRIPT_DIR}/server.mjs"
+exec taskset -c "${SERVER_CORES}" node "${SCRIPT_DIR}/server.mjs"
