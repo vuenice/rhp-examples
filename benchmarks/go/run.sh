@@ -15,6 +15,7 @@ export BENCH_DB_USER="${BENCH_DB_USER:-rhp_bench}"
 export BENCH_DB_PASS="${BENCH_DB_PASS:-rhp_bench}"
 
 cd "${SCRIPT_DIR}"
+export PATH="${HOME}/.local/bin:/usr/local/go/bin:${HOME}/go/bin:${PATH}"
 
 BIN_PATH="${SCRIPT_DIR}/bin/bench-go"
 mkdir -p "${SCRIPT_DIR}/bin"

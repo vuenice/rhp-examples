@@ -4,6 +4,7 @@ set -euo pipefail
 OUT_DIR="${1:-.}"
 mkdir -p "${OUT_DIR}"
 META_OUT="${OUT_DIR}/metadata.json"
+export PATH="${HOME}/.local/bin:/usr/local/go/bin:${HOME}/go/bin:${PATH}"
 
 python3 - "${META_OUT}" <<'PY'
 import json
