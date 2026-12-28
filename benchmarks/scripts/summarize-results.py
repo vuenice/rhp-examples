@@ -37,6 +37,8 @@ def load_target_metrics(out_dir: str, target: str) -> dict:
         p99_vals = []
         p999_vals = []
         rss_vals = []
+        cpu_pct_vals = []
+        cpu_us_vals = []
         succ_vals = []
         non2xx_vals = []
         err_vals = []
@@ -63,8 +65,17 @@ def load_target_metrics(out_dir: str, target: str) -> dict:
                 with open(rf, "r", encoding="utf-8") as rfh:
                     rss_vals.append(float(rfh.read().strip() or 0.0))
 
+            cf = jf[:-5] + ".cpu"
+            if os.path.isfile(cf):
+                with open(cf, "r", encoding="utf-8") as cfh:
+                    cdata = json.load(cfh)
+                cpu_pct_vals.append(float(cdata.get("cpu_util_pct") or 0.0))
+                cpu_us_vals.append(float(cdata.get("cpu_us_per_req") or 0.0))
+
         med_rps = statistics.median(rps_vals)
         med_rss = statistics.median(rss_vals) if rss_vals else 0.0
+        med_cpu_pct = statistics.median(cpu_pct_vals) if cpu_pct_vals else None
+        med_cpu_us = statistics.median(cpu_us_vals) if cpu_us_vals else None
         med_succ = statistics.median(succ_vals)
         rps_per_mb = (med_rps / med_rss) if med_rss > 0 else 0.0
         per_route[slug] = {
@@ -80,6 +91,8 @@ def load_target_metrics(out_dir: str, target: str) -> dict:
             "errors": int(statistics.median(err_vals)),
             "rss_mb": med_rss,
             "rps_per_mb": rps_per_mb,
+            "cpu_pct": med_cpu_pct,
+            "cpu_us_per_req": med_cpu_us,
         }
     return per_route
 
@@ -98,8 +111,8 @@ def render_profile(profile_label: str, profile_dir: str, php_bootstrap: str) -> 
     print("")
     print("### Per-Route Breakdown (Median across runs)")
     print("")
-    print("| Route | Runtime | Throughput (Req/sec) | p50 (ms) | p95 (ms) | p99 (ms) | p99.9 (ms) | Non-2xx | Errors | Error % | Memory RSS (MB) | Req/sec per MB |")
-    print("| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    print("| Route | Runtime | Throughput (Req/sec) | p50 (ms) | p95 (ms) | p99 (ms) | p99.9 (ms) | Non-2xx | Errors | Error % | Memory RSS (MB) | Req/sec per MB | CPU % | CPU us/req |")
+    print("| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
 
     for slug, path in ROUTES:
         for key, short_label, _, _, _ in TARGETS:
@@ -107,18 +120,20 @@ def render_profile(profile_label: str, profile_dir: str, php_bootstrap: str) -> 
             if slug not in data:
                 continue
             r = data[slug]
+            cpu_pct_str = f"{r['cpu_pct']:.1f}%" if r.get("cpu_pct") is not None else "N/A"
+            cpu_us_str = f"{r['cpu_us_per_req']:.2f}" if r.get("cpu_us_per_req") is not None else "N/A"
             print(
                 f"| `{path}` | {short_label} | {r['rps']:,.1f} | {r['p50_ms']:.2f} | "
                 f"{r['p95_ms']:.2f} | {r['p99_ms']:.2f} | {r['p999_ms']:.2f} | "
                 f"{r['non2xx']:,} | {r['errors']:,} | {r['error_pct']:.2f}% | "
-                f"{r['rss_mb']:.1f} | {r['rps_per_mb']:,.1f} |"
+                f"{r['rss_mb']:.1f} | {r['rps_per_mb']:,.1f} | {cpu_pct_str} | {cpu_us_str} |"
             )
 
     print("")
     print("### Summary Table (for `PerformanceBenchmarks.astro`)")
     print("")
-    print("| Runtime / Environment | Bootstrap Time | Throughput (`/json` Req/sec) | DB QPS (`N=20`) | p95 (`/json`) | p99 (`/json`) | p99.9 (`/json`) | Error % (`/json`) | GC Pause Time | Memory (RSS) | Req/sec per MB |")
-    print("| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- | ---: | ---: |")
+    print("| Runtime / Environment | Bootstrap Time | Throughput (`/json` Req/sec) | DB QPS (`N=20`) | p95 (`/json`) | p99 (`/json`) | p99.9 (`/json`) | Error % (`/json`) | GC Pause Time | Memory (RSS) | Req/sec per MB | CPU % (`/json`) | CPU us/req (`/json`) |")
+    print("| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- | ---: | ---: | ---: | ---: |")
 
     for key, _, full_label, boot, gc in TARGETS:
         if key not in loaded:
@@ -135,7 +150,9 @@ def render_profile(profile_label: str, profile_dir: str, php_bootstrap: str) -> 
         err_str = f"{j['error_pct']:.2f}%" if j else "N/A"
         rss_str = f"{j['rss_mb']:.1f} MB" if j else "N/A"
         eff_str = f"{j['rps_per_mb']:,.1f}" if j else "N/A"
-        print(f"| {full_label} | {boot_str} | {rps_str} | {qps_str} | {p95_str} | {p99_str} | {p999_str} | {err_str} | {gc} | {rss_str} | {eff_str} |")
+        cpu_pct_str = f"{j['cpu_pct']:.1f}%" if j.get("cpu_pct") is not None else "N/A"
+        cpu_us_str = f"{j['cpu_us_per_req']:.2f}" if j.get("cpu_us_per_req") is not None else "N/A"
+        print(f"| {full_label} | {boot_str} | {rps_str} | {qps_str} | {p95_str} | {p99_str} | {p999_str} | {err_str} | {gc} | {rss_str} | {eff_str} | {cpu_pct_str} | {cpu_us_str} |")
     print("")
 
 
@@ -153,7 +170,16 @@ def main() -> None:
             hf = json.load(f)
         res = hf.get("results", [])
         if res:
-            mean_ms = float(res[0].get("mean", 0.0)) * 1000.0
+            r0 = res[0]
+            if "measurements" in r0:
+                vals = [
+                    float(m["time_wall_clock"]["value"]) * 1000.0
+                    for m in r0["measurements"]
+                    if "time_wall_clock" in m
+                ]
+                mean_ms = statistics.mean(vals) if vals else 0.0
+            else:
+                mean_ms = float(r0.get("mean", 0.0)) * 1000.0
             php_bootstrap = f"{mean_ms:.1f}ms (CLI)"
 
     print("# Benchmark Results")

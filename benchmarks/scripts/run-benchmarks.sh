@@ -163,6 +163,7 @@ run_target() {
   local target="$2"
   local base_url="$3"
   local proc_pattern="$4"
+  local workers="$5"
 
   echo "============================================================"
   echo "Benchmarking ${target} (${base_url})"
@@ -181,12 +182,21 @@ run_target() {
     for run_idx in $(seq 1 "${RUNS}"); do
       local json_out="${profile_dir}/${target}_${slug}_run${run_idx}.json"
       local rss_out="${profile_dir}/${target}_${slug}_run${run_idx}.rss"
+      local cpu_out="${profile_dir}/${target}_${slug}_run${run_idx}.cpu"
+
+      local cpu_snap
+      cpu_snap=$(python3 "${SCRIPT_DIR}/proc_cpu.py" snapshot "${proc_pattern}")
+      IFS='|' read -r cpu_ticks0 cpu_ns0 _ <<< "${cpu_snap}"
 
       taskset -c "${LOAD_CORES}" oha --no-tui --output-format json -z "${MEASURE_DURATION}" -c "${CONCURRENCY}" "${url}" > "${json_out}" &
       local oha_pid=$!
       sleep 1
       measure_rss_mb "${proc_pattern}" > "${rss_out}"
       wait "${oha_pid}"
+
+      local cpu_stats
+      cpu_stats=$(python3 "${SCRIPT_DIR}/proc_cpu.py" compute "${proc_pattern}" "${cpu_ticks0}" "${cpu_ns0}" "${workers}" "${json_out}" "${cpu_out}")
+      IFS='|' read -r cpu_pct cpu_us_req _ <<< "${cpu_stats}"
 
       local stats
       stats=$(python3 -c "
@@ -204,7 +214,7 @@ errs = sum(int(v) for v in (d.get('errorDistribution') or {}).values())
 print(f'{rps:.1f}|{p99:.2f}|{p999:.2f}|{non2xx}|{errs}')
 ")
       IFS='|' read -r rps p99 p999 non2xx errs <<< "${stats}"
-      echo "  Run ${run_idx}/${RUNS}: ${rps} req/s | p99=${p99}ms | p99.9=${p999}ms | non2xx=${non2xx} | err=${errs} | RSS=$(cat "${rss_out}") MB"
+      echo "  Run ${run_idx}/${RUNS}: ${rps} req/s | p99=${p99}ms | p99.9=${p999}ms | non2xx=${non2xx} | err=${errs} | RSS=$(cat "${rss_out}") MB | CPU=${cpu_pct}% (${cpu_us_req} us/req)"
     done
   done
 }
@@ -259,7 +269,7 @@ for profile in ${PROFILES}; do
       fi
     fi
 
-    run_target "${PROFILE_DIR}" "${target}" "${base_url}" "${proc_pattern}"
+    run_target "${PROFILE_DIR}" "${target}" "${base_url}" "${proc_pattern}" "${PROFILE_WORKERS}"
 
     if [[ "${MANAGE_SERVERS}" == "1" ]]; then
       stop_active_server

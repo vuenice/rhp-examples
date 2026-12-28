@@ -4,87 +4,143 @@ Apples-to-apples HTTP & PostgreSQL benchmark suite comparing **PHP 8.3 (PHP-FPM 
 
 ---
 
-## Latest Measured Results (PHP-FPM, RHP, Node.js, Bun)
+## Latest Measured Results (8 Workers / 8 Cores, `taskset -c 0-7`)
 
+> **Run ID:** `20261228-163621`  
 > **Hardware & OS:** `13th Gen Intel(R) Core(TM) i7-13700H` (20 logical CPUs, 15.34 GiB RAM, `powersave` governor), Linux Mint 22.3 (kernel `7.0.0-44-generic`)  
-> **Load Generator:** `oha 1.17.0` (`--no-tui --output-format json`), pinned to cores `8-15` (`10s` warmup @ `c=50`, `3 x 30s` measured @ `c=100`)  
-> **Database:** PostgreSQL `16.16` over TCP (`127.0.0.1:5432`, `max_connections=100`, `shared_buffers=128MB`)  
-> **Runtimes:** PHP-FPM `8.3.6` (behind Nginx `1.24.0`, OPcache enabled), RHP `0.2.3-alpha.1` (`[telemetry] mode = "metrics"` in `rhp.toml`), Node.js `v22.24.0` (`pg.Pool` budgeted per worker), Bun `1.5.0` (`postgres.js` budgeted per worker)  
-> *Note: Go results will be added once that run is completed.*
+> **Load Generator:** `oha 1.17.0` (`--no-tui --output-format json`), pinned to cores `8-15` (`5s` warmup @ `c=50`, `3 x 10s` measured @ `c=100`)  
+> **Database:** Local PostgreSQL `16.16` over TCP (`127.0.0.1:5432`, `max_connections=100`, `shared_buffers=128MB`)  
+> **Runtimes:** RHP `0.2.3-alpha.1` (`[telemetry] mode = "metrics"` in `rhp.toml`), PHP-FPM `8.3.6` (behind Nginx `1.24.0`, OPcache enabled; PHP CLI `8.5.13`), Node.js `v22.24.0`, Bun `1.5.0`, Go `1.23.2`
 
-### 8 Workers / 8 Cores (`taskset -c 0-7`)
+### Summary (Median of 3 x 10s runs)
 
-#### Summary
+| Runtime / Environment | HTTP Cold Start | `/json` Req/sec | DB QPS (`N=20`) | p95 (`/json`) | p99 (`/json`) | p99.9 (`/json`) | Error % | GC Pause Time | Memory (RSS) | Req/sec per MB | CPU % (`/json`) | CPU µs/req (`/json`) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- | ---: | ---: | ---: | ---: |
+| **RHP (Cranelift JIT)** | 13.78 ms | 166,225.9 | 90,037.8 | 1.18ms | 1.69ms | 2.90ms | 0.00% | `0.0ms` (Zero-GC) | 38.5 MB | 4,322.0 | 95.2% | 48.07 |
+| **PHP (PHP-FPM + OPcache)** | 23.68 ms | 49,680.4 | 86,082.2 | 3.55ms | 4.06ms | 4.60ms | 0.00% | Cyclic GC | 496.2 MB | 100.1 | 76.5% | 127.00 |
+| **Node.js (Cluster)** | 58.48 ms | 205,394.5 | 153,060.2 | 1.08ms | 1.53ms | 2.57ms | 0.00% | V8 Mark-Sweep | 629.7 MB | 326.2 | 94.0% | 38.74 |
+| **Bun (reusePort)** | 18.22 ms | **686,185.6** | 96,429.7 | **0.14ms** | 3.11ms | 5.15ms | 0.00% | JSC GC | 330.8 MB | 2,074.3 | **68.9%** | **9.39** |
+| **Go (net/http + pgxpool)** | **9.43 ms** | 384,425.0 | **296,473.7** | 0.81ms | **1.25ms** | **1.86ms** | 0.00% | Concurrent GC | **16.7 MB** | **22,991.9** | 85.3% | 19.69 |
 
-| Runtime / Environment | Bootstrap Time | `/json` Req/sec | DB QPS (`N=20`) | p95 (`/json`) | p99 (`/json`) | p99.9 (`/json`) | Error % | GC Pause Time | Memory (RSS) | Req/sec per MB |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- | ---: | ---: |
-| **PHP (PHP-FPM + OPcache)** | Per-request | 88,949.1 | 154,529.6 | 1.26ms | 1.38ms | 1.76ms | 0.00% | Cyclic GC | 184.6 MB | 481.8 |
-| **RHP (Cranelift JIT)** | `0.0ms` (Persistent) | 345,111.1 | **161,347.3** | 0.42ms | **0.45ms** | **0.63ms** | 0.00% | `0.0ms` (Zero-GC) | **41.1 MB** | **8,386.7** |
-| **Node.js (Cluster)** | Persistent | 346,510.6 | 145,681.3 | 0.54ms | 0.71ms | 0.94ms | 0.00% | V8 Mark-Sweep | 690.0 MB | 502.2 |
-| **Bun (reusePort)** | Persistent | **682,416.3** | 59,830.7 | **0.14ms** | 3.11ms | 5.23ms | 0.00% | JSC GC | 329.9 MB | 2,068.2 |
+### Per-Route Breakdown (Median of 3 x 10s runs)
 
-#### Per-Route Breakdown (Median of 3 x 30s runs)
-
-| Route | Runtime | Throughput (Req/sec) | p50 (ms) | p95 (ms) | p99 (ms) | p99.9 (ms) | Non-2xx | Error % | Memory RSS (MB) | Req/sec per MB |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `/json` | PHP-FPM | 88,949.1 | 1.11 | 1.26 | 1.38 | 1.76 | 0 | 0.00% | 184.6 | 481.8 |
-| `/json` | RHP | 345,111.1 | 0.28 | 0.42 | 0.45 | 0.63 | 0 | 0.00% | 41.1 | 8,386.7 |
-| `/json` | Node.js | 346,510.6 | 0.27 | 0.54 | 0.71 | 0.94 | 0 | 0.00% | 690.0 | 502.2 |
-| `/json` | Bun | 682,416.3 | 0.07 | 0.14 | 3.11 | 5.23 | 0 | 0.00% | 329.9 | 2,068.2 |
-| `/compute` | PHP-FPM | 38,227.4 | 2.60 | 2.83 | 3.05 | 3.68 | 0 | 0.00% | 186.2 | 205.3 |
-| `/compute` | RHP | 47,616.3 | 2.09 | 3.04 | 3.10 | 3.18 | 0 | 0.00% | 51.8 | 920.1 |
-| `/compute` | Node.js | 73,407.1 | 1.30 | 2.28 | 2.71 | 3.03 | 0 | 0.00% | 701.0 | 104.7 |
-| `/compute` | Bun | 137,669.0 | 0.67 | 1.33 | 1.81 | 2.83 | 0 | 0.00% | 337.1 | 408.4 |
-| `/db?queries=20` | PHP-FPM | 7,726.5 | 12.82 | 14.29 | 16.01 | 22.00 | 0 | 0.00% | 234.3 | 33.0 |
-| `/db?queries=20` | RHP | 8,067.4 | 12.59 | 17.92 | 18.62 | 21.17 | 0 | 0.00% | 53.2 | 151.5 |
-| `/db?queries=20` | Node.js | 7,284.1 | 13.96 | 17.88 | 19.62 | 27.57 | 0 | 0.00% | 815.6 | 8.9 |
-| `/db?queries=20` | Bun | 2,991.5 | 30.16 | 71.55 | 86.99 | 99.56 | 0 | 0.00% | 439.6 | 6.8 |
-| `/io` | PHP-FPM | 36,307.2 | 2.57 | 3.20 | 3.87 | 13.42 | 0 | 0.00% | 236.1 | 153.8 |
-| `/io` | RHP | 202,166.8 | 0.49 | 0.69 | 0.71 | 0.83 | 0 | 0.00% | 53.2 | 3,798.0 |
-| `/io` | Node.js | 54,103.3 | 1.57 | 3.85 | 5.28 | 7.34 | 0 | 0.00% | 936.6 | 57.8 |
-| `/io` | Bun | 153,088.4 | 0.44 | 1.89 | 4.05 | 7.03 | 0 | 0.00% | 481.7 | 317.8 |
-| `/app` | PHP-FPM | 16,860.9 | 5.14 | 6.31 | 8.26 | 313.48 | 0 | 0.00% | 234.0 | 72.1 |
-| `/app` | RHP | 53,255.4 | 1.81 | 2.64 | 2.78 | 3.33 | 0 | 0.00% | 53.2 | 1,000.9 |
-| `/app` | Node.js | 45,098.2 | 2.23 | 3.34 | 4.57 | 7.58 | 0 | 0.00% | 959.7 | 47.0 |
-| `/app` | Bun | 11,173.9 | 8.60 | 14.76 | 18.98 | 22.72 | 0 | 0.00% | 448.5 | 24.9 |
+| Route | Runtime | Throughput (Req/sec) | p50 (ms) | p95 (ms) | p99 (ms) | p99.9 (ms) | Non-2xx | Error % | Memory RSS (MB) | Req/sec per MB | CPU % | CPU µs/req |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `/json` | RHP | 166,225.9 | 0.51 | 1.18 | 1.69 | 2.90 | 0 | 0.00% | 38.5 | 4,322.0 | 95.2% | 48.07 |
+| `/json` | PHP-FPM | 49,680.4 | 1.78 | 3.55 | 4.06 | 4.60 | 0 | 0.00% | 496.2 | 100.1 | 76.5% | 127.00 |
+| `/json` | Node.js | 205,394.5 | 0.43 | 1.08 | 1.53 | 2.57 | 0 | 0.00% | 629.7 | 326.2 | 94.0% | 38.74 |
+| `/json` | Bun | 686,185.6 | 0.07 | 0.14 | 3.11 | 5.15 | 0 | 0.00% | 330.8 | 2,074.3 | 68.9% | 9.39 |
+| `/json` | Go | 384,425.0 | 0.16 | 0.81 | 1.25 | 1.86 | 0 | 0.00% | 16.7 | 22,991.9 | 85.3% | 19.69 |
+| `/compute` | RHP | 27,966.9 | 3.38 | 7.09 | 9.07 | 10.05 | 0 | 0.00% | 46.6 | 599.8 | 98.6% | 286.11 |
+| `/compute` | PHP-FPM | 22,605.7 | 4.11 | 7.45 | 8.23 | 8.99 | 0 | 0.00% | 497.9 | 45.4 | 82.5% | 298.52 |
+| `/compute` | Node.js | 77,515.7 | 1.21 | 2.21 | 2.62 | 3.39 | 0 | 0.00% | 692.5 | 111.9 | 97.6% | 103.19 |
+| `/compute` | Bun | 137,869.7 | 0.63 | 1.26 | 2.04 | 2.97 | 0 | 0.00% | 337.9 | 408.1 | 95.5% | 57.83 |
+| `/compute` | Go | 183,085.7 | 0.23 | 2.27 | 3.62 | 5.73 | 0 | 0.00% | 16.6 | 10,996.1 | 88.0% | 40.60 |
+| `/db?queries=20` | RHP | 4,501.9 | 20.13 | 42.59 | 58.02 | 62.26 | 0 | 0.00% | 56.4 | 79.8 | 54.0% | 976.86 |
+| `/db?queries=20` | PHP-FPM | 4,304.1 | 20.61 | 41.75 | 43.41 | 45.38 | 0 | 0.00% | 545.4 | 7.9 | 37.6% | 706.89 |
+| `/db?queries=20` | Node.js | 7,653.0 | 13.86 | 18.73 | 20.19 | 25.96 | 0 | 0.00% | 811.1 | 9.4 | 69.0% | 726.70 |
+| `/db?queries=20` | Bun | 4,821.5 | 19.23 | 38.28 | 44.26 | 49.19 | 0 | 0.00% | 453.9 | 10.6 | 98.0% | 1637.99 |
+| `/db?queries=20` | Go | 14,823.7 | 6.78 | 7.67 | 8.33 | 10.90 | 0 | 0.00% | 25.3 | 586.6 | 78.3% | 426.37 |
+| `/io` | RHP | 107,461.0 | 0.85 | 1.84 | 2.60 | 3.45 | 0 | 0.00% | 56.6 | 1,897.6 | 95.2% | 74.40 |
+| `/io` | PHP-FPM | 19,828.2 | 4.47 | 8.52 | 9.33 | 156.07 | 0 | 0.00% | 546.9 | 36.3 | 77.8% | 318.20 |
+| `/io` | Node.js | 54,854.3 | 1.59 | 3.62 | 4.96 | 6.77 | 0 | 0.00% | 961.2 | 57.1 | 77.5% | 115.03 |
+| `/io` | Bun | 161,938.5 | 0.44 | 1.60 | 3.76 | 6.53 | 0 | 0.00% | 543.2 | 298.1 | 90.9% | 47.19 |
+| `/io` | Go | 218,408.2 | 0.08 | 2.08 | 3.57 | 5.38 | 0 | 0.00% | 34.9 | 6,261.7 | 85.6% | 33.41 |
+| `/app` | RHP | 27,709.4 | 3.29 | 6.61 | 9.18 | 11.34 | 0 | 0.00% | 56.7 | 489.0 | 61.1% | 179.14 |
+| `/app` | PHP-FPM | 8,475.6 | 10.41 | 19.41 | 20.78 | 118.84 | 0 | 0.00% | 547.1 | 15.5 | 61.8% | 585.59 |
+| `/app` | Node.js | 47,331.4 | 2.11 | 3.20 | 4.34 | 7.33 | 0 | 0.00% | 982.5 | 48.2 | 87.2% | 149.74 |
+| `/app` | Bun | 22,620.4 | 4.10 | 7.43 | 9.27 | 12.39 | 0 | 0.00% | 543.9 | 41.6 | 98.3% | 351.18 |
+| `/app` | Go | 90,649.6 | 0.99 | 1.98 | 2.79 | 3.76 | 0 | 0.00% | 37.9 | 2,395.0 | 79.2% | 72.04 |
 
 ---
 
-### 1 Worker / 1 Core (`taskset -c 0`)
+## Cold-Start Measurements
 
-#### Summary
+Measured via [measure-cold-start.py](file:///home/yogesh/code/rhp-examples/benchmarks/scripts/measure-cold-start.py) rather than reporting `0.0ms (Persistent)`:
 
-| Runtime / Environment | Bootstrap Time | `/json` Req/sec | DB QPS (`N=20`) | p95 (`/json`) | p99 (`/json`) | p99.9 (`/json`) | Error % | GC Pause Time | Memory (RSS) | Req/sec per MB |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- | ---: | ---: |
-| **PHP (PHP-FPM + OPcache)** | Per-request | 27,445.1 | 38,365.0 | 3.99ms | 4.66ms | 6.39ms | 0.00% | Cyclic GC | 258.5 MB | 106.2 |
-| **RHP (Cranelift JIT)** | `0.0ms` (Persistent) | 100,808.1 | 61,775.7 | 1.03ms | 1.09ms | 1.52ms | 0.00% | `0.0ms` (Zero-GC) | **22.8 MB** | 4,417.5 |
-| **Node.js (Cluster)** | Persistent | 94,183.3 | **75,285.2** | 1.28ms | 1.50ms | 2.14ms | 0.00% | V8 Mark-Sweep | 95.8 MB | 983.0 |
-| **Bun (reusePort)** | Persistent | **239,802.9** | 8,005.8 | **0.49ms** | **0.83ms** | **1.25ms** | 0.00% | JSC GC | 36.2 MB | **6,622.6** |
+- **CLI One-Shot Cold-Start** (`hyperfine --warmup 3 --runs 15`): executes a minimal print-and-exit script from a cold process.
+- **HTTP Server Cold-Start** (5 runs per runtime, 1 worker pinned to core `0`): wall-clock time from spawning the server process (`<runtime>/run.sh`) until the first `200 OK` response from `GET /json` (for RHP, this includes Cranelift JIT compilation of `app.rhp`).
 
-#### Per-Route Breakdown (Median of 3 x 30s runs)
+| Runtime | CLI Cold-Start (Median) | CLI Mean | HTTP Server Cold-Start (Median) | HTTP Mean | HTTP Min / Max |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **Go** (`bench-go`) | — | — | **9.43 ms** | 11.95 ms | 9.12 / 22.52 ms |
+| **RHP** (`rhp build` / `rhp start`) | **2.27 ms** | 2.24 ms | 13.78 ms | 13.73 ms | 12.95 / 14.59 ms |
+| **Bun** (`bun -e` / `server.ts`) | 2.59 ms | 2.55 ms | 18.22 ms | 22.16 ms | 18.05 / 37.75 ms |
+| **PHP** (`php 8.5` CLI / `php-fpm8.3` + Nginx) | 25.20 ms | 28.43 ms | 23.68 ms | 23.73 ms | 21.89 / 25.32 ms |
+| **Node.js** (`node -e` / `server.mjs`) | 16.51 ms | 16.47 ms | 58.48 ms | 63.05 ms | 58.14 / 81.55 ms |
 
-| Route | Runtime | Throughput (Req/sec) | p50 (ms) | p95 (ms) | p99 (ms) | p99.9 (ms) | Non-2xx | Error % | Memory RSS (MB) | Req/sec per MB |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `/json` | PHP-FPM | 27,445.1 | 3.64 | 3.99 | 4.66 | 6.39 | 0 | 0.00% | 258.5 | 106.2 |
-| `/json` | RHP | 100,808.1 | 0.99 | 1.03 | 1.09 | 1.52 | 0 | 0.00% | 22.8 | 4,417.5 |
-| `/json` | Node.js | 94,183.3 | 1.03 | 1.28 | 1.50 | 2.14 | 0 | 0.00% | 95.8 | 983.0 |
-| `/json` | Bun | 239,802.9 | 0.40 | 0.49 | 0.83 | 1.25 | 0 | 0.00% | 36.2 | 6,622.6 |
-| `/compute` | PHP-FPM | 9,883.0 | 10.04 | 10.80 | 11.60 | 17.08 | 0 | 0.00% | 258.6 | 38.2 |
-| `/compute` | RHP | 12,885.3 | 7.67 | 8.35 | 10.69 | 13.56 | 0 | 0.00% | 26.1 | 494.4 |
-| `/compute` | Node.js | 21,544.8 | 4.59 | 4.99 | 5.24 | 8.96 | 0 | 0.00% | 100.8 | 213.7 |
-| `/compute` | Bun | 39,553.4 | 2.50 | 2.68 | 2.90 | 5.01 | 0 | 0.00% | 37.1 | 1,067.0 |
-| `/db?queries=20` | PHP-FPM | 1,918.2 | 43.06 | 79.84 | 308.17 | 498.76 | 0 | 0.00% | 233.7 | 8.2 |
-| `/db?queries=20` | RHP | 3,088.8 | 32.18 | 33.38 | 35.17 | 78.14 | 0 | 0.00% | 28.1 | 109.8 |
-| `/db?queries=20` | Node.js | 3,764.3 | 26.47 | 30.41 | 35.84 | 40.03 | 0 | 0.00% | 109.2 | 34.5 |
-| `/db?queries=20` | Bun | 400.3 | 249.56 | 298.56 | 317.63 | 340.78 | 0 | 0.00% | 60.7 | 6.6 |
-| `/io` | PHP-FPM | 8,506.9 | 9.78 | 11.27 | 16.12 | 601.80 | 0 | 0.00% | 213.8 | 39.8 |
-| `/io` | RHP | 63,408.6 | 1.57 | 1.64 | 1.70 | 2.50 | 0 | 0.00% | 28.1 | 2,258.9 |
-| `/io` | Node.js | 19,852.4 | 4.84 | 6.79 | 7.84 | 17.42 | 0 | 0.00% | 133.4 | 148.9 |
-| `/io` | Bun | 51,580.2 | 1.86 | 2.94 | 4.44 | 6.01 | 0 | 0.00% | 79.5 | 648.9 |
-| `/app` | PHP-FPM | 5,207.2 | 16.88 | 18.90 | 23.63 | 643.34 | 0 | 0.00% | 213.8 | 24.4 |
-| `/app` | RHP | 20,661.2 | 4.82 | 5.09 | 5.40 | 8.41 | 0 | 0.00% | 28.1 | 734.5 |
-| `/app` | Node.js | 20,685.6 | 4.68 | 6.21 | 7.02 | 18.90 | 0 | 0.00% | 133.3 | 155.1 |
-| `/app` | Bun | 2,315.9 | 40.20 | 57.49 | 66.88 | 71.47 | 0 | 0.00% | 83.1 | 27.9 |
+---
+
+## Sustained Memory Soak Results
+
+> **Run ID:** `soak-20261228-165406`  
+> **Configuration:** `SOAK_ROUTE=/io`, `SOAK_DURATION=3m`, `CALIBRATE_PCT=70` (70% of each runtime's calibrated `/io` capacity), `SAMPLE_INTERVAL_SEC=5`, 8 workers (`taskset -c 0-7`), load generator on cores `8-15`.
+
+| Runtime | Start RSS | End RSS | Peak RSS | Net Growth | Achieved RPS | p99 (ms) | p99.9 (ms) | Error % | RSS Trend |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| **RHP** | 39.0 MB | 39.7 MB | 39.8 MB | +0.7 MB (+1.7%) | **181,200.3** | **1.38** | **3.45** | 0.00% | `▁▃▃██▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇` |
+| **Go** | **30.9 MB** | **31.4 MB** | **33.0 MB** | +0.5 MB (+1.5%) | 153,311.8 | 3.58 | 5.48 | 0.00% | `▄▁▃▆▄▃▁▃▃▂▃▅▂▆▆▆▃▄▃▃▃▃█▂▄▂▂▅▆▅` |
+| **Bun** | 384.7 MB | 373.1 MB | 429.8 MB | -11.6 MB (-3.0%) | 133,090.8 | 2.16 | 4.34 | 0.00% | `▂▇▆▆▆▆▇▇▇▇▆▆▇▇▆▆▇▇▇▇▇█▇▇▇▇▆▇▇▇` |
+| **PHP-FPM** | 667.9 MB | 666.9 MB | 667.9 MB | -1.0 MB (-0.1%) | 26,260.4 | 4.41 | 42.39 | 0.00% | `█▇▇▇▇▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁` |
+| **Node.js** | 895.5 MB | 1,005.5 MB | 1,006.3 MB | +110.0 MB (+12.3%) | 40,733.5 | 2.69 | 4.78 | 0.00% | `▁▅▆▆▆▆▆▆▆▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇█▇` |
+
+---
+
+## Request-Isolation & Leak-Verification Results
+
+Executed via [verify-isolation.py](file:///home/yogesh/code/rhp-examples/benchmarks/scripts/verify-isolation.py) against each 8-worker server (`c=100` concurrent clients, `n=500` requests to `GET /isolation`, 20% triggering simulated `500` errors via `?fail=1`, verifying per-request `X-Tenant-Id`, `X-Request-Nonce`, and key isolation):
+
+| Runtime | Concurrency / Requests | Simulated 500s | Result |
+| :--- | :---: | :---: | :--- |
+| **RHP** | `c=100, n=500` | 100 | `PASS (500/500 isolated, 0 leaks, 100 simulated 500s clean)` |
+| **PHP-FPM** | `c=100, n=500` | 100 | `PASS (500/500 isolated, 0 leaks, 100 simulated 500s clean)` |
+| **Node.js** | `c=100, n=500` | 100 | `PASS (500/500 isolated, 0 leaks, 100 simulated 500s clean)` |
+| **Bun** | `c=100, n=500` | 100 | `PASS (500/500 isolated, 0 leaks, 100 simulated 500s clean)` |
+| **Go** | `c=100, n=500` | 100 | `PASS (500/500 isolated, 0 leaks, 100 simulated 500s clean)` |
+
+---
+
+## Methodology & Metric Definitions
+
+### 1. How RSS Is Aggregated Across Worker Processes
+
+Both [run-benchmarks.sh](file:///home/yogesh/code/rhp-examples/benchmarks/scripts/run-benchmarks.sh#L67-L89) (`ps -eo comm=,rss=`) and [run-soak.sh](file:///home/yogesh/code/rhp-examples/benchmarks/scripts/run-soak.sh#L42-L77) (`/proc/<pid>/status` `VmRSS:`) **sum Resident Set Size across every matching process in the runtime's process tree** (master + all workers + reverse proxy where applicable):
+
+| Runtime | Process Match Pattern (`comm`) | Process Model Aggregated |
+| :--- | :--- | :--- |
+| **RHP** (`start` mode) | `^rhp$` | Single OS process hosting `N` thread-per-core `LocalSet` worker threads (or `^rhp$\|^nginx$` in `fpm` mode) |
+| **PHP-FPM** | `^php-fpm\|^nginx$` | `php-fpm` master + `N` static `php-fpm` worker processes (`pm = static`) + `nginx` master & worker processes |
+| **Node.js** | `^node$` | Cluster primary process + `N` forked worker processes |
+| **Bun** | `^bun$` | `N` independent `SO_REUSEPORT` worker processes |
+| **Go** | `^bench-go$` | Single multi-threaded OS process (`GOMAXPROCS=N`) |
+
+*(Note: When `[telemetry] mode = "metrics"` is set in [rhp.toml](file:///home/yogesh/code/rhp-examples/benchmarks/rhp/rhp.toml), RHP also exposes `/metrics` with `rss_bytes`, `active_fibers`, `arena` resets/allocations, `requests`, and `latency_ms`.)*
+
+### 2. CPU Utilization & CPU Time per Request
+
+[proc_cpu.py](file:///home/yogesh/code/rhp-examples/benchmarks/scripts/proc_cpu.py) snapshots `/proc/<pid>/stat` (`utime + stime` ticks) across all processes matching the runtime's `comm` pattern immediately before and after each `oha` measurement window:
+
+- **CPU %**: `(cpu_seconds / (wall_seconds * allocated_cores)) * 100` — percentage of the `taskset`-allocated server cores (`8` cores in `8c`, `1` core in `1c`) consumed by the entire server process tree.
+- **CPU µs/req**: `(cpu_seconds * 1,000,000) / total_requests` — total user + kernel CPU microseconds spent per completed HTTP request.
+
+### 3. PostgreSQL Connection Configuration
+
+All database routes (`/db?queries=20`, `/app`) connect over TCP (`127.0.0.1:5432`, database `rhp_benchmark`, user `rhp_bench`, overridable via `DATABASE_URL` or `BENCH_DB_*`):
+
+| Environment | `max_connections` | `shared_buffers` | Usage |
+| :--- | ---: | ---: | :--- |
+| **Local PostgreSQL 16.16** (`./benchmarks/db/setup.sh`) | `100` | `128MB` | Used for all published benchmark & soak runs |
+| **Docker Compose** ([docker-compose.yml](file:///home/yogesh/code/rhp-examples/benchmarks/docker-compose.yml)) | `200` | `256MB` | Optional containerized setup with extra connection headroom |
+
+**Per-runtime connection pooling** (budgeted to stay within `max_connections=100` in 8-worker mode):
+
+| Runtime | Driver / Pool Configuration | Max Connections (8 Workers) | Max Connections (1 Worker) |
+| :--- | :--- | ---: | ---: |
+| **RHP** | `DB::select` persistent per-worker pool | Managed per worker | Managed per worker |
+| **PHP-FPM** | `PDO::ATTR_PERSISTENT => true` (1 conn / FPM worker) | `8` | `1` |
+| **Node.js** | `pg.Pool` `max = min(32, max(4, floor(64 / workers)))` / worker | `64` (`8 × 8`) | `32` |
+| **Bun** | `postgres.js` `max = min(32, max(4, floor(64 / workers)))` / worker | `64` (`8 × 8`) | `32` |
+| **Go** | `pgxpool` `pool_max_conns = 32` (`BENCH_DB_POOL_MAX`) | `32` | `32` |
 
 ---
 
@@ -105,26 +161,31 @@ Apples-to-apples HTTP & PostgreSQL benchmark suite comparing **PHP 8.3 (PHP-FPM 
 
 ### 1. Database Setup
 ```bash
-# Option A: Docker PostgreSQL 16 (pre-seeded, max_connections=200)
+# Option A: Docker PostgreSQL 16 (pre-seeded, max_connections=200, shared_buffers=256MB)
 docker compose -f benchmarks/docker-compose.yml up -d
 
-# Option B: Local PostgreSQL
+# Option B: Local PostgreSQL (used for the published runs above)
 ./benchmarks/db/setup.sh
 ```
 
-### 2. Run Benchmarks (8-Core + 1-Core Profiles)
+### 2. Run Benchmarks (Throughput, Latency, RSS, CPU % & CPU µs/req)
 ```bash
 ./benchmarks/scripts/run-benchmarks.sh --include-single-core
-# Or target specific runtimes:
-BENCH_TARGETS="rhp php node bun go" ./benchmarks/scripts/run-benchmarks.sh --include-single-core
+# Or target specific runtimes / profiles:
+BENCH_PROFILES=8c BENCH_TARGETS="rhp php node bun go" ./benchmarks/scripts/run-benchmarks.sh
 ```
 
-### 3. Sustained Soak & Memory-Stability Test
+### 3. Cold-Start Measurements
 ```bash
-SOAK_DURATION=30m SOAK_ROUTE=/io ./benchmarks/scripts/run-soak.sh
+python3 benchmarks/scripts/measure-cold-start.py 5
 ```
 
-### 4. Request-Isolation & Leak-Verification Test
+### 4. Sustained Soak & Memory-Stability Test
+```bash
+SOAK_DURATION=3m SOAK_ROUTE=/io ./benchmarks/scripts/run-soak.sh
+```
+
+### 5. Request-Isolation & Leak-Verification Test
 ```bash
 python3 benchmarks/scripts/verify-isolation.py \
   rhp=http://127.0.0.1:8080 \
@@ -133,3 +194,10 @@ python3 benchmarks/scripts/verify-isolation.py \
   bun=http://127.0.0.1:8083 \
   go=http://127.0.0.1:8084
 ```
+
+---
+
+## Planned Additions
+
+- **Newer PHP FPM versions**: Add PHP 8.4/8.5 FPM alongside PHP 8.3 FPM (currently PHP 8.5.13 CLI is installed locally, while FPM is 8.3.6).
+- **Framework-level workload**: Add a representative Laravel / Symfony application benchmark for full-stack framework comparison.
