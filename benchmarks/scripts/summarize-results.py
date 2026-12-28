@@ -21,7 +21,6 @@ TARGETS = [
     ("php", "PHP-FPM", "**PHP (PHP-FPM + OPcache)**", None, "Cyclic GC"),
     ("node", "Node.js", "**Node.js (Cluster)**", "Persistent", "V8 Mark-Sweep"),
     ("bun", "Bun", "**Bun (reusePort)**", "Persistent", "JSC GC"),
-    ("go", "Go", "**Go (net/http + pgxpool)**", "Persistent", "Concurrent GC"),
 ]
 
 
@@ -215,9 +214,9 @@ def main() -> None:
         print(f"- **Hardware:** `{hw.get('cpu_model', 'N/A')}` ({hw.get('logical_cpus', 'N/A')} logical CPUs, {hw.get('ram_gib', 'N/A')} GiB RAM, governor=`{hw.get('cpu_governor', 'N/A')}`)")
         print(f"- **OS / Kernel:** `{os_info.get('pretty_name', 'N/A')}` (kernel `{os_info.get('kernel', 'N/A')}`, `{os_info.get('arch', 'N/A')}`)")
         print(f"- **Load Generator (`oha`):** `{rt.get('oha', 'N/A')}` | flags: `{cfg.get('oha_flags', 'N/A')}` | warmup=`{cfg.get('warmup_duration', 'N/A')}` @ c={cfg.get('warmup_concurrency', 'N/A')} | measure=`{cfg.get('runs', 'N/A')}x {cfg.get('measure_duration', 'N/A')}` @ c={cfg.get('concurrency', 'N/A')} | load_cores=`{cfg.get('load_cores', 'N/A')}`")
-        print(f"- **Runtimes:** RHP=`{rt.get('rhp', 'N/A')}`, PHP=`{rt.get('php', 'N/A')}`, Nginx=`{rt.get('nginx', 'N/A')}`, Node=`{rt.get('node', 'N/A')}`, Bun=`{rt.get('bun', 'N/A')}`, Go=`{rt.get('go', 'N/A')}`")
+        print(f"- **Runtimes:** RHP=`{rt.get('rhp', 'N/A')}`, PHP=`{rt.get('php', 'N/A')}`, Nginx=`{rt.get('nginx', 'N/A')}`, Node=`{rt.get('node', 'N/A')}`, Bun=`{rt.get('bun', 'N/A')}`")
         print(f"- **PostgreSQL:** version=`{db.get('server_version', 'N/A')}`, transport=`{db.get('transport', 'N/A')}` (`{db.get('host', 'N/A')}:{db.get('port', 'N/A')}`), `max_connections={db.get('max_connections', 'N/A')}`, `shared_buffers={db.get('shared_buffers', 'N/A')}`")
-        print(f"- **DB Pools:** PHP=`{pools.get('php', 'N/A')}` | Node=`{pools.get('node', 'N/A')}` | Bun=`{pools.get('bun', 'N/A')}` | Go=`{pools.get('go', 'N/A')}` | RHP=`{pools.get('rhp', 'N/A')}`")
+        print(f"- **DB Pools:** PHP=`{pools.get('php', 'N/A')}` | Node=`{pools.get('node', 'N/A')}` | Bun=`{pools.get('bun', 'N/A')}` | RHP=`{pools.get('rhp', 'N/A')}`")
         print("")
 
 

@@ -22,7 +22,6 @@ TARGETS = [
     ("php", "PHP-FPM + Nginx", 8181, "BENCH_PHP_PORT"),
     ("node", "Node.js", 8182, "BENCH_NODE_PORT"),
     ("bun", "Bun", 8183, "BENCH_BUN_PORT"),
-    ("go", "Go", 8184, "BENCH_GO_PORT"),
 ]
 
 

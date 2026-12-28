@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BENCH_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-TARGETS="${BENCH_TARGETS:-rhp php node bun go}"
+TARGETS="${BENCH_TARGETS:-rhp php node bun}"
 SOAK_ROUTE="${SOAK_ROUTE:-/io}"
 SOAK_DURATION="${SOAK_DURATION:-30m}"
 SOAK_RPS="${SOAK_RPS:-0}"
@@ -22,7 +22,6 @@ RHP_URL="${BENCH_RHP_URL:-http://127.0.0.1:8080}"
 PHP_URL="${BENCH_PHP_URL:-http://127.0.0.1:8081}"
 NODE_URL="${BENCH_NODE_URL:-http://127.0.0.1:8082}"
 BUN_URL="${BENCH_BUN_URL:-http://127.0.0.1:8083}"
-GO_URL="${BENCH_GO_URL:-http://127.0.0.1:8084}"
 
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 OUT_DIR="${BENCH_DIR}/results/soak-${TIMESTAMP}"
@@ -34,7 +33,6 @@ target_url() {
     php) echo "${PHP_URL}" ;;
     node) echo "${NODE_URL}" ;;
     bun) echo "${BUN_URL}" ;;
-    go) echo "${GO_URL}" ;;
     *) echo "Unknown target: $1" >&2; exit 1 ;;
   esac
 }
@@ -51,7 +49,6 @@ target_proc_pattern() {
     php) echo "^php-fpm|^nginx$" ;;
     node) echo "^node$" ;;
     bun) echo "^bun$" ;;
-    go) echo "^bench-go$" ;;
     *) echo "Unknown target: $1" >&2; exit 1 ;;
   esac
 }
