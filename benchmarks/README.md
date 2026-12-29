@@ -91,6 +91,61 @@ Executed via [verify-isolation.py](file:///home/yogesh/code/rhp-examples/benchma
 
 ---
 
+## RHP Comparison Summary (Pros & Cons)
+
+### 1. RHP vs. PHP 8.3 (PHP-FPM + OPcache)
+
+**Pros (RHP leads across every metric):**
+- **`/json` throughput:** **+847.2%** (`470,553` vs `49,680` req/s)
+- **`/compute` throughput:** **+149.4%** (`56,379` vs `22,606` req/s)
+- **`/db?queries=20` throughput & QPS:** **+432.7%** (`458,517` vs `86,082` QPS)
+- **`/io` throughput:** **+1,095.8%** (`237,101` vs `19,828` req/s)
+- **`/app` throughput:** **+1,530.5%** (`138,192` vs `8,476` req/s)
+- **Tail latency (`/json`):** **-90.9%** p99 (`0.37ms` vs `4.06ms`), **-89.1%** p99.9 (`0.50ms` vs `4.60ms`)
+- **Memory RSS (`/json`):** **-91.9%** (`40.1 MB` vs `496.2 MB`), **+11,611.1%** req/sec per MB
+- **CPU efficiency (`/json`):** **-86.6%** CPU µs/req (`16.97` vs `127.00` µs/req)
+- **3m Soak (`/io`):** **+661.6%** achieved RPS (`200,008` vs `26,260`), **-93.3%** peak RSS (`45.0 MB` vs `667.9 MB`)
+- **Cold start:** **-49.0%** HTTP (`12.07ms` vs `23.68ms`), **-91.7%** CLI (`2.09ms` vs `25.20ms`)
+
+**Cons:**
+- None in these benchmark metrics.
+
+### 2. RHP vs. Node.js (Cluster)
+
+**Pros (RHP leads):**
+- **`/json` throughput:** **+129.1%** (`470,553` vs `205,395` req/s)
+- **`/db?queries=20` throughput & QPS:** **+199.6%** (`458,517` vs `153,060` QPS)
+- **`/io` throughput:** **+332.2%** (`237,101` vs `54,854` req/s)
+- **`/app` throughput:** **+192.0%** (`138,192` vs `47,331` req/s)
+- **Tail latency (`/json`):** **-75.8%** p99 (`0.37ms` vs `1.53ms`), **-80.5%** p99.9 (`0.50ms` vs `2.57ms`)
+- **Memory RSS (`/json`):** **-93.6%** (`40.1 MB` vs `629.7 MB`), **+3,493.7%** req/sec per MB
+- **CPU efficiency (`/json`):** **-56.2%** CPU µs/req (`16.97` vs `38.74` µs/req)
+- **3m Soak (`/io`):** **+391.0%** achieved RPS (`200,008` vs `40,734`), **-95.5%** peak RSS (`45.0 MB` vs `1,006.3 MB`)
+- **Cold start:** **-79.4%** HTTP (`12.07ms` vs `58.48ms`), **-87.3%** CLI (`2.09ms` vs `16.51ms`)
+
+**Cons (Node.js leads):**
+- **`/compute` (CPU-bound) throughput:** **-27.3%** (`56,379` vs `77,516` req/s)
+- **Soak p99 latency:** **+9.3%** higher (`2.94ms` vs `2.69ms`, though RHP has lower p99.9 at `3.92ms` vs `4.78ms`)
+
+### 3. RHP vs. Bun
+
+**Pros (RHP leads):**
+- **`/app` (end-to-end) throughput:** **+510.9%** (`138,192` vs `22,620` req/s)
+- **`/db?queries=20` throughput & QPS:** **+375.5%** (`458,517` vs `96,430` QPS)
+- **`/io` throughput:** **+46.4%** (`237,101` vs `161,939` req/s)
+- **Tail latency (`/json`):** **-88.1%** p99 (`0.37ms` vs `3.11ms`), **-90.3%** p99.9 (`0.50ms` vs `5.15ms`)
+- **Memory RSS (`/json`):** **-87.9%** (`40.1 MB` vs `330.8 MB`), **+465.1%** req/sec per MB
+- **3m Soak (`/io`):** **+50.3%** achieved RPS (`200,008` vs `133,091`), **-89.5%** peak RSS (`45.0 MB` vs `429.8 MB`)
+- **Cold start:** **-33.8%** HTTP (`12.07ms` vs `18.22ms`), **-19.3%** CLI (`2.09ms` vs `2.59ms`)
+
+**Cons (Bun leads):**
+- **`/json` raw throughput:** **-31.4%** (`470,553` vs `686,186` req/s)
+- **`/compute` (CPU-bound) throughput:** **-59.1%** (`56,379` vs `137,870` req/s)
+- **CPU efficiency (`/json`):** **+80.7%** more CPU µs/req (`16.97` vs `9.39` µs/req)
+- **Soak p99 latency:** **+36.1%** higher (`2.94ms` vs `2.16ms`, though RHP has lower p99.9 at `3.92ms` vs `4.34ms`)
+
+---
+
 ## Methodology & Metric Definitions
 
 ### 1. How RSS Is Aggregated Across Worker Processes
