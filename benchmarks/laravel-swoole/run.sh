@@ -25,5 +25,6 @@ exec taskset -c "${SERVER_CORES}" "${PHP_BIN}" \
   --host="${HOST}" \
   --port="${PORT}" \
   --workers="${WORKERS}" \
-  --task-workers=0 \
+  --task-workers=1 \
+  --max-requests=10000000 \
   --no-interaction

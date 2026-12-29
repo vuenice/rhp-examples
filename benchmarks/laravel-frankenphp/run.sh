@@ -26,4 +26,5 @@ exec taskset -c "${SERVER_CORES}" "${LARAVEL_DIR}/frankenphp" php-cli \
   --port="${PORT}" \
   --admin-port="${ADMIN_PORT}" \
   --workers="${WORKERS}" \
+  --max-requests=10000000 \
   --no-interaction
