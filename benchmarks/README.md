@@ -242,5 +242,4 @@ python3 benchmarks/scripts/verify-isolation.py \
 
 ## Planned Additions
 
-- **Newer PHP FPM versions**: Add PHP 8.4/8.5 FPM alongside PHP 8.3 FPM (currently PHP 8.5.13 CLI is installed locally, while FPM is 8.3.6).
 - **Framework-level workload**: Add a representative Laravel / Symfony application benchmark for full-stack framework comparison.
