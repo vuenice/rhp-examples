@@ -22,6 +22,9 @@ TARGETS = [
     ("php", "PHP-FPM + Nginx", 8181, "BENCH_PHP_PORT"),
     ("node", "Node.js", 8182, "BENCH_NODE_PORT"),
     ("bun", "Bun", 8183, "BENCH_BUN_PORT"),
+    ("laravel-fpm", "Laravel (PHP-FPM + Nginx)", 8184, "BENCH_LARAVEL_FPM_PORT"),
+    ("laravel-swoole", "Laravel Octane (Swoole)", 8185, "BENCH_LARAVEL_SWOOLE_PORT"),
+    ("laravel-frankenphp", "Laravel Octane (FrankenPHP)", 8186, "BENCH_LARAVEL_FRANKENPHP_PORT"),
 ]
 
 

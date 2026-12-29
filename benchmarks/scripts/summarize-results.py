@@ -21,6 +21,9 @@ TARGETS = [
     ("php", "PHP-FPM", "**PHP (PHP-FPM + OPcache)**", None, "Cyclic GC"),
     ("node", "Node.js", "**Node.js (Cluster)**", "Persistent", "V8 Mark-Sweep"),
     ("bun", "Bun", "**Bun (reusePort)**", "Persistent", "JSC GC"),
+    ("laravel-fpm", "Laravel FPM", "**Laravel (PHP-FPM + OPcache)**", None, "Cyclic GC"),
+    ("laravel-swoole", "Laravel Swoole", "**Laravel Octane (Swoole)**", "Persistent", "Cyclic GC"),
+    ("laravel-frankenphp", "Laravel FrankenPHP", "**Laravel Octane (FrankenPHP)**", "Persistent", "Cyclic GC"),
 ]
 
 

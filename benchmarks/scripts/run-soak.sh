@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BENCH_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-TARGETS="${BENCH_TARGETS:-rhp php node bun}"
+TARGETS="${BENCH_TARGETS:-rhp php node bun laravel-fpm laravel-swoole laravel-frankenphp}"
 SOAK_ROUTE="${SOAK_ROUTE:-/io}"
 SOAK_DURATION="${SOAK_DURATION:-30m}"
 SOAK_RPS="${SOAK_RPS:-0}"
@@ -22,6 +22,9 @@ RHP_URL="${BENCH_RHP_URL:-http://127.0.0.1:8080}"
 PHP_URL="${BENCH_PHP_URL:-http://127.0.0.1:8081}"
 NODE_URL="${BENCH_NODE_URL:-http://127.0.0.1:8082}"
 BUN_URL="${BENCH_BUN_URL:-http://127.0.0.1:8083}"
+LARAVEL_FPM_URL="${BENCH_LARAVEL_FPM_URL:-http://127.0.0.1:8084}"
+LARAVEL_SWOOLE_URL="${BENCH_LARAVEL_SWOOLE_URL:-http://127.0.0.1:8085}"
+LARAVEL_FRANKENPHP_URL="${BENCH_LARAVEL_FRANKENPHP_URL:-http://127.0.0.1:8086}"
 
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 OUT_DIR="${BENCH_DIR}/results/soak-${TIMESTAMP}"
@@ -33,6 +36,9 @@ target_url() {
     php) echo "${PHP_URL}" ;;
     node) echo "${NODE_URL}" ;;
     bun) echo "${BUN_URL}" ;;
+    laravel-fpm) echo "${LARAVEL_FPM_URL}" ;;
+    laravel-swoole) echo "${LARAVEL_SWOOLE_URL}" ;;
+    laravel-frankenphp) echo "${LARAVEL_FRANKENPHP_URL}" ;;
     *) echo "Unknown target: $1" >&2; exit 1 ;;
   esac
 }
@@ -49,6 +55,9 @@ target_proc_pattern() {
     php) echo "^php-fpm|^nginx$" ;;
     node) echo "^node$" ;;
     bun) echo "^bun$" ;;
+    laravel-fpm) echo "^php-fpm|^nginx$" ;;
+    laravel-swoole) echo "^php8\.3$|^php$" ;;
+    laravel-frankenphp) echo "^frankenphp$" ;;
     *) echo "Unknown target: $1" >&2; exit 1 ;;
   esac
 }

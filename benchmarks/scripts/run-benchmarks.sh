@@ -8,6 +8,9 @@ RHP_URL="${BENCH_RHP_URL:-http://127.0.0.1:8080}"
 PHP_URL="${BENCH_PHP_URL:-http://127.0.0.1:8081}"
 NODE_URL="${BENCH_NODE_URL:-http://127.0.0.1:8082}"
 BUN_URL="${BENCH_BUN_URL:-http://127.0.0.1:8083}"
+LARAVEL_FPM_URL="${BENCH_LARAVEL_FPM_URL:-http://127.0.0.1:8084}"
+LARAVEL_SWOOLE_URL="${BENCH_LARAVEL_SWOOLE_URL:-http://127.0.0.1:8085}"
+LARAVEL_FRANKENPHP_URL="${BENCH_LARAVEL_FRANKENPHP_URL:-http://127.0.0.1:8086}"
 
 WARMUP_DURATION="${WARMUP_DURATION:-10s}"
 MEASURE_DURATION="${MEASURE_DURATION:-30s}"
@@ -16,7 +19,7 @@ WARMUP_CONCURRENCY="${WARMUP_CONCURRENCY:-50}"
 CONCURRENCY="${CONCURRENCY:-100}"
 LOAD_CORES="${LOAD_CORES:-8-15}"
 
-TARGETS="${BENCH_TARGETS:-rhp php node bun}"
+TARGETS="${BENCH_TARGETS:-rhp php node bun laravel-fpm laravel-swoole laravel-frankenphp}"
 PROFILES="${BENCH_PROFILES:-8c}"
 MANAGE_SERVERS="${BENCH_MANAGE_SERVERS:-1}"
 
@@ -58,6 +61,9 @@ target_url() {
     php) echo "${PHP_URL}" ;;
     node) echo "${NODE_URL}" ;;
     bun) echo "${BUN_URL}" ;;
+    laravel-fpm) echo "${LARAVEL_FPM_URL}" ;;
+    laravel-swoole) echo "${LARAVEL_SWOOLE_URL}" ;;
+    laravel-frankenphp) echo "${LARAVEL_FRANKENPHP_URL}" ;;
     *) echo "Unknown target: $1" >&2; exit 1 ;;
   esac
 }
@@ -74,6 +80,9 @@ target_proc_pattern() {
     php) echo "^php-fpm|^nginx$" ;;
     node) echo "^node$" ;;
     bun) echo "^bun$" ;;
+    laravel-fpm) echo "^php-fpm|^nginx$" ;;
+    laravel-swoole) echo "^php8\.3$|^php$" ;;
+    laravel-frankenphp) echo "^frankenphp$" ;;
     *) echo "Unknown target: $1" >&2; exit 1 ;;
   esac
 }
@@ -247,6 +256,10 @@ for profile in ${PROFILES}; do
       php) target_port=$(( 8081 + PORT_OFFSET )); port_env="BENCH_PHP_PORT" ;;
       node) target_port=$(( 8082 + PORT_OFFSET )); port_env="BENCH_NODE_PORT" ;;
       bun) target_port=$(( 8083 + PORT_OFFSET )); port_env="BENCH_BUN_PORT" ;;
+      laravel-fpm) target_port=$(( 8084 + PORT_OFFSET )); port_env="BENCH_LARAVEL_FPM_PORT" ;;
+      laravel-swoole) target_port=$(( 8085 + PORT_OFFSET )); port_env="BENCH_LARAVEL_SWOOLE_PORT" ;;
+      laravel-frankenphp) target_port=$(( 8086 + PORT_OFFSET )); port_env="BENCH_LARAVEL_FRANKENPHP_PORT" ;;
+      *) echo "Unknown target: ${target}" >&2; exit 1 ;;
     esac
     if [[ "${MANAGE_SERVERS}" == "1" ]]; then
       base_url="http://127.0.0.1:${target_port}"
